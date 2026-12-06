@@ -1,0 +1,53 @@
+name: Pantau komik
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"   # tiap 30 menit (waktu UTC, tidak berpengaruh ke interval)
+  workflow_dispatch:          # tombol "Run workflow" untuk tes manual
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pantau
+  cancel-in-progress: false
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Pasang Playwright
+        run: |
+          pip install playwright
+          playwright install --with-deps chromium
+
+      - name: Ambil data
+        run: python scraper.py
+
+      - name: Simpan bahan debug jika gagal
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug
+          path: debug/
+
+      - name: Simpan data ke repo
+        if: always()
+        run: |
+          git config user.name "pantau-bot"
+          git config user.email "pantau-bot@users.noreply.github.com"
+          git add data
+          if git diff --cached --quiet; then
+            echo "Tidak ada data baru."
+          else
+            git commit -m "data $(date -u +%Y-%m-%dT%H:%MZ)"
+            git pull --rebase
+            git push
+          fi
